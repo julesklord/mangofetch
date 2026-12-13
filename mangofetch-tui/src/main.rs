@@ -257,7 +257,7 @@ async fn main() -> Result<()> {
             audio_only,
             yes,
         } => {
-            perform_download(
+            let enqueued_ids = perform_download(
                 &url,
                 output,
                 quality,
@@ -272,7 +272,9 @@ async fn main() -> Result<()> {
                 &theme,
             )
             .await?;
-            wait_for_queue(&queue).await;
+            if wait_for_queue(&queue, &enqueued_ids).await {
+                std::process::exit(1);
+            }
         }
         Commands::DownloadMultiple {
             file,
@@ -354,7 +356,7 @@ async fn perform_download(
     queue: &Arc<tokio::sync::Mutex<DownloadQueue>>,
     reporter: Option<Arc<dyn DownloadReporter>>,
     theme: &Arc<dyn CliTheme>,
-) -> Result<()> {
+) -> Result<Vec<u64>> {
     let downloader = registry
         .find_platform(url)
         .ok_or_else(|| anyhow::anyhow!("No supported platform found for URL"))?;
@@ -398,7 +400,7 @@ async fn perform_download(
                         theme.color_warning(),
                         theme.color_reset()
                     );
-                    return Ok(());
+                    return Ok(Vec::new());
                 }
             }
             Err(e) => {
@@ -409,7 +411,7 @@ async fn perform_download(
                     theme.color_reset()
                 );
                 if !confirm("  Download anyway?", true) {
-                    return Ok(());
+                    return Ok(Vec::new());
                 }
             }
         }
@@ -426,6 +428,11 @@ async fn perform_download(
         mangofetch_core::core::dependencies::ensure_dependencies(false, reporter.clone()).await?;
 
     let media_info = media_info.ok();
+    let download_mode = if audio_only {
+        Some("audio".to_string())
+    } else {
+        None
+    };
 
     if let Some(ref info) = media_info {
         if info.media_type == mangofetch_core::models::media::MediaType::Playlist {
@@ -437,8 +444,10 @@ async fn perform_download(
                 info.available_qualities.len()
             );
 
+            let mut ids = Vec::with_capacity(info.available_qualities.len());
             for entry in &info.available_qualities {
                 let id = recovery::get_next_id();
+                ids.push(id);
                 let entry_url = &entry.url;
                 let entry_title = &entry.label;
 
@@ -452,17 +461,18 @@ async fn perform_download(
                         output_dir.clone(),
                         downloader.clone(),
                     )
+                    .download_mode(download_mode.clone())
                     .quality(quality.clone())
                     .video_format(video_format.clone())
                     .audio_format(audio_format.clone())
                     .audio_quality(audio_quality.clone())
                     .ytdlp_path(deps.ytdlp.clone())
-                    .from_hotkey(audio_only),
+                    .from_hotkey(false),
                 );
                 drop(q);
             }
             mangofetch_core::core::manager::queue::try_start_next(queue.clone()).await;
-            return Ok(());
+            return Ok(ids);
         }
     }
 
@@ -499,28 +509,44 @@ async fn perform_download(
             output_dir,
             downloader,
         )
+        .download_mode(download_mode)
         .quality(quality)
         .video_format(video_format)
         .audio_format(audio_format)
         .audio_quality(audio_quality)
         .media_info(media_info)
         .ytdlp_path(deps.ytdlp)
-        .from_hotkey(audio_only),
+        .from_hotkey(false),
     );
 
     drop(q);
     mangofetch_core::core::manager::queue::try_start_next(queue.clone()).await;
-    Ok(())
+    Ok(vec![id])
 }
 
-async fn wait_for_queue(queue: &Arc<tokio::sync::Mutex<DownloadQueue>>) {
+async fn wait_for_queue(
+    queue: &Arc<tokio::sync::Mutex<DownloadQueue>>,
+    enqueued_ids: &[u64],
+) -> bool {
+    if enqueued_ids.is_empty() {
+        return false;
+    }
+    let timeout = std::time::Duration::from_secs(30 * 60);
+    let start = tokio::time::Instant::now();
     loop {
+        if start.elapsed() >= timeout {
+            eprintln!("\n⏱ Queue timed out after 30 minutes.");
+            return true;
+        }
         tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
         let q = queue.lock().await;
         if q.active_count() == 0 && q.next_queued_ids().is_empty() {
             break;
         }
     }
+    recovery::list()
+        .iter()
+        .any(|i| enqueued_ids.contains(&i.id) && matches!(i.status, QueueStatus::Error { .. }))
 }
 
 fn get_json_path(val: &serde_json::Value, path: &str) -> Option<String> {
@@ -598,6 +624,7 @@ async fn handle_download_multiple(
 
     let total = urls.len();
     let mut failed = 0;
+    let mut enqueued_ids = Vec::new();
 
     println!(
         "{}📥 Starting batch download of {} URLs{}...\n",
@@ -608,7 +635,7 @@ async fn handle_download_multiple(
 
     for (idx, url) in urls.iter().enumerate() {
         println!("  [{}/{}] Queueing: {}", idx + 1, total, url);
-        if let Err(e) = perform_download(
+        match perform_download(
             url,
             output.clone(),
             None,
@@ -624,13 +651,16 @@ async fn handle_download_multiple(
         )
         .await
         {
-            eprintln!(
-                "  {}✗ Error queueing: {}{}",
-                theme.color_error(),
-                e,
-                theme.color_reset()
-            );
-            failed += 1;
+            Ok(ids) => enqueued_ids.extend(ids),
+            Err(e) => {
+                eprintln!(
+                    "  {}✗ Error queueing: {}{}",
+                    theme.color_error(),
+                    e,
+                    theme.color_reset()
+                );
+                failed += 1;
+            }
         }
     }
 
@@ -638,7 +668,9 @@ async fn handle_download_multiple(
         "{}",
         format_batch_summary(total, total - failed, failed, theme)
     );
-    wait_for_queue(queue).await;
+    if wait_for_queue(queue, &enqueued_ids).await || failed > 0 {
+        std::process::exit(1);
+    }
     Ok(())
 }
 

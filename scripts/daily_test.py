@@ -62,7 +62,7 @@ def run_test():
                 os.makedirs(site_output_dir)
 
             cmd = [
-                "cargo", "run", "-p", "mangofetch-cli", "--",
+                "cargo", "run", "-p", "mangofetch", "--",
                 "download", site['url'],
                 "--output", site_output_dir
             ]
