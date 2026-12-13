@@ -1,7 +1,7 @@
 use super::app::{App, AppState, DownloadsCategory, Mode, SettingKind, Tab};
 use super::assets::STYLIZED_MANGO;
-use crate::formatting::{format_bytes, format_duration};
 use chrono::Local;
+use mangofetch_cli_common::formatting::{format_bytes, format_duration};
 use mangofetch_core::models::queue::QueueStatus;
 use mangofetch_core::models::settings::AppSettings;
 use ratatui::{
@@ -956,19 +956,19 @@ fn render_about(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(sidebar, chunks[0]);
 
     // Content
-    let theme_obj: Arc<dyn crate::reporter::CliTheme> =
-        Arc::new(crate::reporter::PlainTheme::new(true));
+    let theme_obj: Arc<dyn mangofetch_cli_common::reporter::CliTheme> =
+        Arc::new(mangofetch_cli_common::reporter::PlainTheme::new(true));
     let text = match app.about_index {
-        0 => crate::output::format_about_info(
+        0 => mangofetch_cli_common::output::format_about_info(
             &app.version,
             "julesklord",
-            "github.com/julesklord/mangofetch-cli",
+            "https://github.com/julesklord/mangofetch",
             &theme_obj,
         ),
-        1 => crate::output::format_about_changelog(&theme_obj),
-        2 => crate::output::format_about_terms(&theme_obj),
+        1 => mangofetch_cli_common::output::format_about_changelog(&theme_obj),
+        2 => mangofetch_cli_common::output::format_about_terms(&theme_obj),
         _ => format!(
-            "\n  MangoFetch CLI v{}\n  Target: {}\n  Data Dir: {:?}\n",
+            "\n  MangoFetch TUI v{}\n  Target: {}\n  Data Dir: {:?}\n",
             app.version,
             std::env::consts::OS,
             mangofetch_core::core::paths::app_data_dir().unwrap_or_default()

@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["mangofetch-core", "mangofetch-plugin-sdk", "mangofetch-tui"]
+members = [
+    "mangofetch-core",
+    "mangofetch-plugin-sdk",
+    "mangofetch-cli-common",
+    "mangofetch-tui",
+]
 
 # This makes 'cargo run' from root execute the TUI by default
 default-members = ["mangofetch-tui"]

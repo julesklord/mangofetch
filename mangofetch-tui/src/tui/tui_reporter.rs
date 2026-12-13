@@ -117,7 +117,7 @@ impl DownloadReporter for TuiReporter {
     }
 
     fn on_phase_change(&self, download_id: u64, phase: String) {
-        let phase_label = crate::reporter::normalize_phase_label(&phase);
+        let phase_label = mangofetch_cli_common::reporter::normalize_phase_label(&phase);
         self.push(format!("⟫ DL#{:02} → {}", download_id, phase_label));
     }
 

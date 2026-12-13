@@ -1,0 +1,24 @@
+[package]
+name = "mangofetch-cli-common"
+version = "0.8.1"
+edition = "2021"
+description = "Shared CLI command runner, themes, reporter, and output formatters for MangoFetch frontends"
+authors = ["Jules Martins <fearlesslymediagroup@gmail.com>"]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/julesklord/mangofetch"
+readme = "../README.md"
+keywords = ["mangofetch", "cli", "downloader"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+mangofetch-core = { path = "../mangofetch-core", version = "0.8.1", features = [
+    "platforms",
+] }
+anyhow = "1"
+async-trait = "0.1"
+clap = { version = "4.4", features = ["derive", "cargo"] }
+dirs = "6"
+indicatif = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full", "macros", "rt"] }

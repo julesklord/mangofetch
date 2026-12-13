@@ -48,7 +48,7 @@ if [[ -z "${CARGO_REGISTRY_TOKEN:-}" ]]; then
   exit 0
 fi
 
-CRATES=("mangofetch-plugin-sdk" "mangofetch-core" "mangofetch")
+CRATES=("mangofetch-plugin-sdk" "mangofetch-core" "mangofetch-cli-common" "mangofetch")
 for CRATE in "${CRATES[@]}"; do
   echo "🚀 Publishing $CRATE"
   cargo publish -p "$CRATE" --token "$CARGO_REGISTRY_TOKEN"

@@ -145,7 +145,7 @@ fn execute_colon_command(app: &mut App, raw: &str) {
                 };
                 let queue = app.queue.clone();
                 let registry = app.registry.clone();
-                app.set_status(format!("Queueing: {}", &url));
+                app.set_status(format!("Queueing: {}", url));
                 tokio::spawn(async move {
                     let _ = crate::engine::enqueue_download_with_quality(
                         &url, None, quality, None, None, None, registry, queue,
@@ -165,7 +165,7 @@ async fn handle_add_url_mode(app: &mut App, key: crossterm::event::KeyEvent) {
         KeyCode::Tab => app.add_modal_next_field(),
         KeyCode::Enter if !app.url_input.is_empty() => {
             let url = app.url_input.clone();
-            app.set_status(format!("Fetching info: {}", &url));
+            app.set_status(format!("Fetching info: {}", url));
             app.mode = Mode::AddConfirm;
             app.is_fetching_preview = true;
             app.preview_info = None;

@@ -2442,7 +2442,7 @@ dependencies = [
  "crossterm",
  "dirs",
  "futures",
- "indicatif",
+ "mangofetch-cli-common",
  "mangofetch-core",
  "ratatui",
  "serde",
@@ -2452,6 +2452,21 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "mangofetch-cli-common"
+version = "0.8.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "clap",
+ "dirs",
+ "indicatif",
+ "mangofetch-core",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
