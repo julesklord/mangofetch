@@ -91,4 +91,22 @@ fn test_queue_lifecycle() {
     // 4. Clear finished
     queue.clear_finished();
     assert_eq!(queue.items.len(), 0);
+
+    // 5. Non-active items (Queued, Paused, Cancelled/Error) must ignore late completion/seeding
+    queue.enqueue_request(
+        2,
+        EnqueueRequest::new("url2", "mock", "title2", "dir", downloader.clone()),
+    );
+    queue.mark_complete(2, true, None, Some("path".into()), Some(100));
+    assert_eq!(queue.items[0].status, QueueStatus::Queued);
+
+    queue.mark_active(2);
+    assert!(queue.pause(2));
+    queue.mark_complete(2, true, None, Some("path".into()), Some(100));
+    assert_eq!(queue.items[0].status, QueueStatus::Paused);
+
+    let (cancelled, _) = queue.cancel(2);
+    assert!(cancelled);
+    queue.mark_seeding(2, Some("path".into()), Some(100), Some(9));
+    assert!(matches!(queue.items[0].status, QueueStatus::Error { .. }));
 }

@@ -277,6 +277,10 @@ pub struct DownloadQueue {
     pub reporter: Option<SharedReporter>,
 }
 
+fn can_finish_active_item(status: &QueueStatus) -> bool {
+    *status == QueueStatus::Active
+}
+
 impl DownloadQueue {
     pub fn new(max_concurrent: u32, reporter: Option<SharedReporter>) -> Self {
         Self {
@@ -478,6 +482,9 @@ impl DownloadQueue {
     ) {
         let item = self.items.iter_mut().find(|i| i.id == id);
         if let Some(item) = item {
+            if !can_finish_active_item(&item.status) {
+                return;
+            }
             if success {
                 item.status = QueueStatus::Complete { success: true };
                 item.progress.percent = 100.0;
@@ -502,6 +509,9 @@ impl DownloadQueue {
     ) {
         let item = self.items.iter_mut().find(|i| i.id == id);
         if let Some(item) = item {
+            if !can_finish_active_item(&item.status) {
+                return;
+            }
             item.status = QueueStatus::Seeding;
             item.progress.percent = 100.0;
             item.progress.file_path = file_path;

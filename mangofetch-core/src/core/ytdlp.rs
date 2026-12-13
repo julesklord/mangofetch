@@ -24,12 +24,6 @@ type TranslateMetadataFn = Box<dyn Fn() -> Option<String> + Send + Sync>;
 type SponsorBlockFn = Box<dyn Fn() -> bool + Send + Sync>;
 type SplitChaptersFn = Box<dyn Fn() -> bool + Send + Sync>;
 
-// Submodules (gradual refactor) — files created: ytdlp/find.rs, ytdlp/args.rs, ytdlp/progress.rs, ytdlp/binary.rs
-mod args;
-mod binary;
-mod find;
-mod progress;
-
 // Consolidated config struct to group the various callback hooks.
 // ponytail: transitional — keeps old globals working while enabling explicit passing later.
 pub struct YtdlpConfig {
@@ -577,8 +571,10 @@ async fn download_ytdlp_binary(reporter: Option<&dyn DownloadReporter>) -> anyho
     let target =
         managed_ytdlp_path().ok_or_else(|| anyhow!("Could not determine data directory"))?;
 
-    if let Some(parent) = target.parent() {
-        tokio::fs::create_dir_all(parent).await?;
+    if crate::core::dependencies::is_offline_mode() {
+        return Err(anyhow!(
+            "Offline mode enabled: automatic yt-dlp download disabled"
+        ));
     }
 
     let download_url = if cfg!(target_os = "windows") {
@@ -591,12 +587,6 @@ async fn download_ytdlp_binary(reporter: Option<&dyn DownloadReporter>) -> anyho
         "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
     };
 
-    if crate::core::dependencies::is_offline_mode() {
-        return Err(anyhow!(
-            "Offline mode enabled: automatic yt-dlp download disabled"
-        ));
-    }
-
     let bytes = crate::core::http_client::download_with_progress(download_url, |percent| {
         if let Some(r) = reporter {
             r.on_system_progress("yt-dlp", percent, "Downloading yt-dlp...");
@@ -604,49 +594,81 @@ async fn download_ytdlp_binary(reporter: Option<&dyn DownloadReporter>) -> anyho
     })
     .await?;
 
+    if bytes.len() < 100_000 {
+        return Err(anyhow!(
+            "Downloaded yt-dlp payload is too small ({}B)",
+            bytes.len()
+        ));
+    }
+
     let target_clone = target.clone();
-    tokio::task::spawn_blocking(move || std::fs::write(&target_clone, &bytes))
-        .await
-        .map_err(|e| anyhow!("spawn_blocking failed: {}", e))??;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(&target, perms)?;
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        let target_mac = target.clone();
-        let _ = tokio::task::spawn_blocking(move || {
-            crate::core::process::std_command("xattr")
-                .args(["-d", "com.apple.quarantine"])
-                .arg(&target_mac)
-                .output()
+    let bytes_vec = bytes.to_vec();
+    let tmp_path = tokio::task::spawn_blocking(move || {
+        crate::core::dependencies::stage_executable_temp(&target_clone, |f| {
+            std::io::Write::write_all(f, &bytes_vec)
         })
-        .await;
-    }
+    })
+    .await
+    .map_err(|e| anyhow!("spawn_blocking failed: {}", e))??;
 
-    // If an expected hash is present in app data, verify the downloaded binary.
+    // Verify expected SHA-256 on the staged temp binary before replacing any working copy.
     if let Some(expected) = crate::core::dependencies::read_expected_hash("yt-dlp") {
-        let target_clone = target.clone();
+        let tmp_clone = tmp_path.clone();
         let expected_clone = expected.clone();
         let ok = tokio::task::spawn_blocking(move || {
-            crate::core::dependencies::verify_sha256(&target_clone, &expected_clone)
+            crate::core::dependencies::verify_sha256(&tmp_clone, &expected_clone)
         })
         .await
         .map_err(|e| anyhow!("spawn_blocking failed: {}", e))??;
         if !ok {
-            let _ = std::fs::remove_file(&target);
+            let _ = std::fs::remove_file(&tmp_path);
             return Err(anyhow!("yt-dlp download failed SHA256 verification"));
         }
     }
+
+    // Verify the staged binary executes cleanly before atomically replacing the active path.
+    let tmp_verify = tmp_path.clone();
+    let verify_status = tokio::task::spawn_blocking(move || {
+        crate::core::process::std_command(&tmp_verify)
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+    })
+    .await
+    .map_err(|e| anyhow!("spawn_blocking failed: {}", e))?;
+
+    match verify_status {
+        Ok(s) if s.success() => {}
+        Ok(s) => {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(anyhow!(
+                "Downloaded yt-dlp failed verification (exit {})",
+                s
+            ));
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(anyhow!("Downloaded yt-dlp failed to execute: {}", e));
+        }
+    }
+
+    let target_commit = target.clone();
+    let tmp_commit = tmp_path.clone();
+    tokio::task::spawn_blocking(move || {
+        crate::core::dependencies::commit_staged_binary(&tmp_commit, &target_commit)
+    })
+    .await
+    .map_err(|e| anyhow!("spawn_blocking failed: {}", e))??;
 
     Ok(target)
 }
 
 async fn check_ytdlp_freshness(path: &Path) {
+    if crate::core::dependencies::is_offline_mode() {
+        return;
+    }
+
     if let Some(managed) = managed_ytdlp_path() {
         if path != managed.as_path() {
             return;
@@ -666,7 +688,7 @@ async fn check_ytdlp_freshness(path: &Path) {
                         return;
                     }
                     tracing::info!("yt-dlp is older than 2 days, updating in background");
-                    std::thread::Builder::new()
+                    let spawned = std::thread::Builder::new()
                         .name("ytdlp-update".into())
                         .spawn(|| {
                             let rt = tokio::runtime::Builder::new_current_thread()
@@ -680,8 +702,10 @@ async fn check_ytdlp_freshness(path: &Path) {
                                 }
                                 YTDLP_UPDATING.store(false, Ordering::SeqCst);
                             });
-                        })
-                        .ok();
+                        });
+                    if spawned.is_err() {
+                        YTDLP_UPDATING.store(false, Ordering::SeqCst);
+                    }
                 }
             }
         }
@@ -1463,7 +1487,7 @@ fn build_base_args(
         base_args.push("5".to_string());
     }
 
-    base_args.extend(["--buffer-size".to_string(), "16M".to_string()]);
+    base_args.extend(["--buffer-size".to_string(), "1M".to_string()]);
     if !is_youtube_url(url) {
         base_args.extend(["--http-chunk-size".to_string(), "10M".to_string()]);
     }

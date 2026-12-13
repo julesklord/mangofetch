@@ -93,6 +93,74 @@ pub fn read_expected_hash(tool: &str) -> Option<String> {
         .map(|s| s.to_string())
 }
 
+/// Write an executable binary to a unique sibling temporary file in `target`'s parent
+/// directory, flush it to disk, set Unix executable permissions, and strip macOS quarantine.
+pub(crate) fn stage_executable_temp<F>(
+    target: &std::path::Path,
+    write_fn: F,
+) -> anyhow::Result<PathBuf>
+where
+    F: FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+{
+    let parent = target
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .ok_or_else(|| anyhow!("Target path has no parent directory: {}", target.display()))?;
+    std::fs::create_dir_all(parent)?;
+
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("binary");
+    let tmp_path = parent.join(format!(".{}.{}.tmp", file_name, uuid::Uuid::new_v4()));
+
+    let write_res = (|| -> anyhow::Result<()> {
+        let mut file = std::fs::File::create(&tmp_path)?;
+        write_fn(&mut file)?;
+        file.sync_all()?;
+        drop(file);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o755))?;
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            let _ = crate::core::process::std_command("xattr")
+                .args(["-d", "com.apple.quarantine"])
+                .arg(&tmp_path)
+                .output();
+        }
+
+        Ok(())
+    })();
+
+    if let Err(e) = write_res {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(e);
+    }
+
+    Ok(tmp_path)
+}
+
+/// Atomically replace `target` with a staged temporary binary, cleaning up `tmp_path` on error.
+pub(crate) fn commit_staged_binary(
+    tmp_path: &std::path::Path,
+    target: &std::path::Path,
+) -> anyhow::Result<()> {
+    if let Err(e) = std::fs::rename(tmp_path, target) {
+        let _ = std::fs::remove_file(tmp_path);
+        return Err(anyhow!(
+            "Failed to install binary to {}: {}",
+            target.display(),
+            e
+        ));
+    }
+    Ok(())
+}
+
 use anyhow::anyhow;
 
 pub fn is_flatpak() -> bool {
@@ -525,12 +593,17 @@ async fn extract_zip_ffmpeg(
                 .by_index(i)
                 .map_err(|e| anyhow!("Failed to read zip entry: {}", e))?;
 
-            let name = entry.name().to_string();
+            let Ok(name) = entry.name() else {
+                continue;
+            };
+            let name = name.into_owned();
             for target in &targets {
                 if name.ends_with(target) {
                     let dest = bin_dir.join(target);
-                    let mut out = std::fs::File::create(&dest)?;
-                    std::io::copy(&mut entry, &mut out)?;
+                    let tmp_path = stage_executable_temp(&dest, |out| {
+                        std::io::copy(&mut entry, out).map(|_| ())
+                    })?;
+                    commit_staged_binary(&tmp_path, &dest)?;
                     break;
                 }
             }
@@ -574,8 +647,10 @@ async fn extract_tar_xz_ffmpeg(
             for target in &targets {
                 if file_name == *target {
                     let dest = bin_dir.join(target);
-                    let mut out = std::fs::File::create(&dest)?;
-                    std::io::copy(&mut entry, &mut out)?;
+                    let tmp_path = stage_executable_temp(&dest, |out| {
+                        std::io::copy(&mut entry, out).map(|_| ())
+                    })?;
+                    commit_staged_binary(&tmp_path, &dest)?;
                     break;
                 }
             }
@@ -677,12 +752,15 @@ async fn download_deno(
                 .by_index(i)
                 .map_err(|e| anyhow!("Failed to read zip entry: {}", e))?;
 
-            let name = file.name().to_string();
+            let Ok(name) = file.name() else {
+                continue;
+            };
+            let name = name.into_owned();
             if name.ends_with(&deno_name_clone) || name == "deno" || name == "deno.exe" {
                 let dest = bin_dir_clone.join(&deno_name_clone);
-                let mut buf = Vec::new();
-                std::io::Read::read_to_end(&mut file, &mut buf)?;
-                std::fs::write(&dest, &buf)?;
+                let tmp_path =
+                    stage_executable_temp(&dest, |out| std::io::copy(&mut file, out).map(|_| ()))?;
+                commit_staged_binary(&tmp_path, &dest)?;
                 break;
             }
         }
@@ -772,12 +850,15 @@ async fn download_aria2c(
                 .by_index(i)
                 .map_err(|e| anyhow!("Failed to read zip entry: {}", e))?;
 
-            let name = file.name().to_string();
+            let Ok(name) = file.name() else {
+                continue;
+            };
+            let name = name.into_owned();
             if name.ends_with(&aria2c_name_clone) {
                 let dest = bin_dir_clone.join(&aria2c_name_clone);
-                let mut buf = Vec::new();
-                std::io::Read::read_to_end(&mut file, &mut buf)?;
-                std::fs::write(&dest, &buf)?;
+                let tmp_path =
+                    stage_executable_temp(&dest, |out| std::io::copy(&mut file, out).map(|_| ()))?;
+                commit_staged_binary(&tmp_path, &dest)?;
                 break;
             }
         }
@@ -1015,5 +1096,56 @@ mod tests {
         let _ = std::fs::remove_file(&file_path);
         let _ = std::fs::remove_file(&manifest_path);
         let _ = std::fs::remove_dir(&tmp);
+    }
+
+    #[test]
+    fn test_stage_and_commit_atomic_binary_replacement() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let target = dir.path().join("yt-dlp");
+        std::fs::write(&target, b"old-binary").expect("seed existing binary");
+
+        let tmp = stage_executable_temp(&target, |f| std::io::Write::write_all(f, b"new-binary"))
+            .expect("stage temp binary");
+        assert!(tmp.exists());
+        assert_eq!(std::fs::read(&target).unwrap(), b"old-binary");
+
+        commit_staged_binary(&tmp, &target).expect("commit staged binary");
+        assert!(!tmp.exists());
+        assert_eq!(std::fs::read(&target).unwrap(), b"new-binary");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o755);
+        }
+
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty());
+    }
+
+    #[test]
+    fn test_stage_error_preserves_existing_target_and_cleans_temp() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let target = dir.path().join("yt-dlp");
+        std::fs::write(&target, b"working-binary").expect("seed existing binary");
+
+        let err = stage_executable_temp(&target, |f| {
+            std::io::Write::write_all(f, b"partial")?;
+            Err(std::io::Error::other("simulated write failure"))
+        });
+        assert!(err.is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"working-binary");
+
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty());
     }
 }

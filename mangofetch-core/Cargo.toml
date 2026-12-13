@@ -15,7 +15,7 @@ name = "mangofetch_core"
 
 [features]
 default = ["platforms"]
-platforms = ["librqbit", "which"]
+platforms = ["librqbit", "urlencoding"]
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }
@@ -53,14 +53,13 @@ sanitize-filename = "0.6"
 unicode-normalization = "0.1"
 tokio-util = { version = "0.7", features = ["rt"] }
 url = "2"
-urlencoding = "2"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+urlencoding = { version = "2", optional = true }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 tar = "0.4"
 xz2 = "0.1"
 librqbit = { version = "8.1.1", optional = true, default-features = false, features = [
     "rust-tls",
 ] }
-which = { version = "6", optional = true }
 rand = "0.10"
 aws-lc-rs = { version = "1.17.0", features = ["prebuilt-nasm"] }
 libloading = "0.8"
