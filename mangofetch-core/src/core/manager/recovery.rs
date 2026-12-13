@@ -47,7 +47,7 @@ fn store() -> &'static Mutex<HashMap<u64, RecoveryItem>> {
 
 #[cfg(test)]
 thread_local! {
-    static TEST_DIR: std::cell::RefCell<Option<PathBuf>> = std::cell::RefCell::new(None);
+    static TEST_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(test)]
