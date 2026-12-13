@@ -6,8 +6,8 @@
 #
 # 1) Bumps the version in every Cargo.toml (workspace root).
 # 2) Runs cargo check and cargo test for the whole workspace.
-# 3) Publishes the three crates in the correct order:
-#    mangofetch-plugin-sdk → mangofetch-core → mangofetch
+# 3) Publishes the four crates in the correct order:
+#    mangofetch-plugin-sdk → mangofetch-core → mangofetch-cli-common → mangofetch
 #
 # Environment:
 #   CARGO_REGISTRY_TOKEN – personal access token with publish rights
@@ -52,6 +52,9 @@ CRATES=("mangofetch-plugin-sdk" "mangofetch-core" "mangofetch-cli-common" "mango
 for CRATE in "${CRATES[@]}"; do
   echo "🚀 Publishing $CRATE"
   cargo publish -p "$CRATE" --token "$CARGO_REGISTRY_TOKEN"
+  if [[ "$CRATE" != "mangofetch" ]]; then
+    sleep 20
+  fi
 done
 
 echo "🎉 All crates have been published successfully."

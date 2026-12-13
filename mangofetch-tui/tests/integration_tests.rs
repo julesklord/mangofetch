@@ -30,12 +30,12 @@ fn themes_and_about_output_reflect_app_metadata() {
     assert!(!zen.supports_unicode());
 
     let meta = AppMeta {
-        version: "0.8.1",
+        version: env!("CARGO_PKG_VERSION"),
         author: "TropicalDev",
         repository: "https://github.com/julesklord/mangofetch",
     };
     let about = format_about_info(meta.version, meta.author, meta.repository, &zen);
-    assert!(about.contains("0.8.1"));
+    assert!(about.contains(env!("CARGO_PKG_VERSION")));
     assert!(about.contains("https://github.com/julesklord/mangofetch"));
 
     let roadmap = format_about_roadmap(&zen);

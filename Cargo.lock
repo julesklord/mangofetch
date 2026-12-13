@@ -2406,7 +2406,7 @@ dependencies = [
 
 [[package]]
 name = "mangofetch"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2430,7 +2430,7 @@ dependencies = [
 
 [[package]]
 name = "mangofetch-cli-common"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2445,7 +2445,7 @@ dependencies = [
 
 [[package]]
 name = "mangofetch-core"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "aes",
  "anyhow",
@@ -2488,7 +2488,7 @@ dependencies = [
 
 [[package]]
 name = "mangofetch-plugin-sdk"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "serde",

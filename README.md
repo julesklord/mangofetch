@@ -86,7 +86,7 @@ Integrate `mangofetch-core` directly into Discord bots, web servers, or custom a
 Add it to `Cargo.toml`:
 ```toml
 [dependencies]
-mangofetch-core = "0.8.1"
+mangofetch-core = "0.8.2"
 ```
 
 **Engine Capabilities:**

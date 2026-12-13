@@ -197,11 +197,21 @@ jobs:
       - name: Publish mangofetch-plugin-sdk
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish -p mangofetch-plugin-sdk || echo "Already published"
+        run: |
+          cargo publish -p mangofetch-plugin-sdk || echo "Already published"
+          sleep 20
       - name: Publish mangofetch-core
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish -p mangofetch-core || echo "Already published"
+        run: |
+          cargo publish -p mangofetch-core || echo "Already published"
+          sleep 20
+      - name: Publish mangofetch-cli-common
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          cargo publish -p mangofetch-cli-common || echo "Already published"
+          sleep 20
       - name: Publish mangofetch
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

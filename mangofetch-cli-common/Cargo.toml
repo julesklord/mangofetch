@@ -1,6 +1,6 @@
 [package]
 name = "mangofetch-cli-common"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 description = "Shared CLI command runner, themes, reporter, and output formatters for MangoFetch frontends"
 authors = ["Jules Martins <fearlesslymediagroup@gmail.com>"]
@@ -11,7 +11,7 @@ keywords = ["mangofetch", "cli", "downloader"]
 categories = ["command-line-utilities"]
 
 [dependencies]
-mangofetch-core = { path = "../mangofetch-core", version = "0.8.1", features = [
+mangofetch-core = { path = "../mangofetch-core", version = "0.8.2", features = [
     "platforms",
 ] }
 anyhow = "1"

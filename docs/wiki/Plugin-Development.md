@@ -7,7 +7,7 @@ The plugin system relies on **`mangofetch-plugin-sdk`** (`ABI_VERSION = 1`), whi
 Add it to your plugin crate's `Cargo.toml`:
 ```toml
 [dependencies]
-mangofetch-plugin-sdk = "0.8.1"
+mangofetch-plugin-sdk = "0.8.2"
 anyhow = "1"
 serde_json = "1"
 ```
@@ -114,7 +114,7 @@ Place a `manifest.json` alongside your compiled plugin binary:
   "version": "1.0.0",
   "description": "Extracts video media from custom sources.",
   "author": "Developer Name",
-  "min_mangofetch_version": "0.8.1",
+  "min_mangofetch_version": "0.8.2",
   "license": "GPL-3.0-or-later",
   "capabilities": ["custom_extractors", "custom_ui"],
   "nav": [

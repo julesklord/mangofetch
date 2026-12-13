@@ -62,7 +62,7 @@ Integrate `mangofetch-core` directly into bots, servers, or custom software by a
 
 ```toml
 [dependencies]
-mangofetch-core = "0.8.1"
+mangofetch-core = "0.8.2"
 ```
 
 Or use the latest development branch from Git:

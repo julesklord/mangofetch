@@ -1,6 +1,6 @@
 [package]
 name = "mangofetch"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 description = "Terminal User Interface (TUI) for MangoFetch download manager"
 authors = ["Jules Martins <TU_ID+julesklord@users.noreply.github.com>"]
@@ -15,10 +15,10 @@ name = "mangofetch"
 path = "src/main.rs"
 
 [dependencies]
-mangofetch-core = { path = "../mangofetch-core", version = "0.8.1", features = [
+mangofetch-core = { path = "../mangofetch-core", version = "0.8.2", features = [
     "platforms",
 ] }
-mangofetch-cli-common = { path = "../mangofetch-cli-common", version = "0.8.1" }
+mangofetch-cli-common = { path = "../mangofetch-cli-common", version = "0.8.2" }
 clap = { version = "4.4", features = ["derive", "cargo"] }
 tokio = { version = "1", features = ["full", "macros", "rt"] }
 serde = { version = "1", features = ["derive"] }
