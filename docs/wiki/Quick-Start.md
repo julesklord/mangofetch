@@ -1,59 +1,61 @@
 # ⚡ Quick Start Guide
 
-Start downloading your favorite media with MangoFetch in less than a minute.
+Start downloading media with MangoFetch in less than a minute.
 
 ## 1. Verify Dependencies
-First, ensure you have **FFmpeg** and **yt-dlp** installed. Run:
+First, check whether **FFmpeg** and **yt-dlp** are available:
 ```bash
 mangofetch check
 ```
 
-## 2. Your First Download
-Download a video from YouTube (or any of the 1000+ supported sites):
+If needed, update managed external tools with:
 ```bash
-mangofetch download "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+mangofetch update
 ```
-*By default, this will download the best quality available to your user's download directory.*
 
-## 3. Advanced CLI Download
-Want audio only in a specific folder?
+## 2. Your First Download
+Download a video from YouTube (or any supported platform):
 ```bash
-mangofetch download "URL" --audio-only --output ./Music
+mangofetch download "https://www.youtube.com/watch?v=aqz-KE-bpKQ" --yes
+```
+*Passing `--yes` (`-y`) skips the confirmation prompt for scripts and quick runs. By default, files are saved to your system Downloads directory.*
+
+## 3. Audio-Only & Custom Output Directory
+Want MP3/audio only in a specific folder?
+```bash
+mangofetch download "https://www.youtube.com/watch?v=aqz-KE-bpKQ" --audio-only --output ./Music --yes
 ```
 
 ## 4. Enter Interactive Mode (TUI)
-For a more visual experience, launch the dashboard:
+For the full-screen terminal dashboard, run `mangofetch` with no subcommand:
 ```bash
-mangofetch tui
+mangofetch
 ```
-> [!SCREENSHOT_PLACEHOLDER: TUI Queue Tab with an Active Download]
-> *Captura de la pestaña Queue mostrando una descarga activa con la nueva barra de progreso.*
 
-### Basic TUI Navigation:
-*   **`Tab`**: Switch between tabs (or categories in Queue/History).
-*   **`/`** or **`:`**: Enter command mode (type `:q` to exit).
-*   **`p`**: Pause a download.
-*   **`r`**: Resume a download.
-*   **`q` (press twice quickly)**: Quick quit (double-q).
-*   **`a`**: Add new download.
-*   **`1-6`**: Jump directly to a tab (1=Home, 2=Queue, 3=History, 4=Settings, 5=About, 6=Logs).
+### Basic TUI Navigation
+* **`Tab`**: Switch between tabs (or categories in Queue/History).
+* **`/`** or **`:`**: Enter Vim-style command mode (type `:q` to exit).
+* **`p` / `r`**: Pause / resume the selected download.
+* **`q` (press twice quickly)**: Quick quit (double-q).
+* **`a` / `n`**: Open the **Add Download** modal.
+* **`1-6`**: Jump directly to a tab (`1`=Home, `2`=Queue, `3`=History, `4`=Settings, `5`=About, `6`=Logs).
 
-## 5. Toggle Animations
+## 5. Toggle Animations & Themes
 
-Prefer a static interface? Disable animations in the **Settings** tab or via CLI:
+Disable TUI animations in **Settings** or via CLI:
 ```bash
 mangofetch config set appearance.animations false
 ```
 
-## 6. Change the Theme
-Don't like orange? Switch to **Passionfruit** (Yellow/Purple):
+Switch the TUI color palette (e.g., to **Passionfruit**):
 ```bash
 mangofetch config set appearance.tui_theme passionfruit
 ```
-*Or change it directly in the **Settings** tab of the TUI.*
+
+For CLI subcommand styling, pass `--theme brutalist`, `--theme zen`, or `--theme auto` (default).
 
 ---
 
 **Ready for more?**
-*   Check the [CLI Reference](CLI-Guide.md) for power-user flags.
-*   Explore the [TUI Experience](TUI-Experience.md) for all shortcuts.
+* Check the [CLI Reference](CLI-Guide.md) for all flags and subcommands.
+* Explore the [TUI Experience](TUI-Experience.md) for all shortcuts and 13 built-in themes.

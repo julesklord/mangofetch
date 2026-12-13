@@ -6,7 +6,7 @@
     <td valign="top">
       <h1>mangofetch (TUI / Core)</h1>
       <p><strong>Fast, Tropical, Pure Rust.</strong><br/>
-      <em>The core engine SDK and interactive Terminal User Interface (TUI) frontend of the mangoSuite.</em></p>
+      <em>The core engine SDK, shared CLI layer, and interactive Terminal User Interface (TUI) frontend of the mangoSuite.</em></p>
       <p>
         <a href="https://crates.io/crates/mangofetch"><img src="https://img.shields.io/crates/v/mangofetch?style=plastic&color=orange" alt="Crates.io"></a>
         <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=plastic" alt="License GPL-3.0"></a>
@@ -21,7 +21,7 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/shot.png" alt="MangoFetch in action"  />
+  <img src="docs/assets/shot.png" alt="MangoFetch in action" />
 </p>
 
 ___
@@ -38,6 +38,7 @@ ___
 - [Technical Architecture](#technical-architecture)
 - [How the Engine Works](#how-the-engine-works)
 - [Command Reference](#command-reference)
+- [Environment Variables](#environment-variables)
 - [Acknowledgments](#acknowledgments)
 - [Contributing](#contributing)
 - [License](#license)
@@ -47,27 +48,28 @@ ___
 
 MangoFetch downloads media quickly across multiple platforms. It provides granular control over video and audio formats without complex configuration.
 
-The **`mangofetch-core`** engine uses Tokio and Reqwest to handle YouTube, Torrents, SoundCloud, and Instagram. It wraps `yt-dlp` and `ffmpeg` to support over 1000 platforms.
+The **`mangofetch-core`** engine uses Tokio and Reqwest alongside native Rust extractors, BitTorrent (`librqbit`), and P2P relay transfers, while wrapping `yt-dlp` and `ffmpeg` to support over 1000 platforms.
 
-This repository contains:
-1. **`mangofetch` (TUI)**: The interactive terminal frontend built with `ratatui`. Launches by default and supports mouse interaction, modal dialogs, and multiple color palettes.
-2. **`mangofetch-core`**: The headless download engine.
-3. **`mangofetch-plugin-sdk`**: The plugin SDK for extending the engine's capabilities.
+This workspace contains four crates:
+1. **`mangofetch`** (`mangofetch-tui/`): The interactive terminal frontend built with `ratatui`. Launches by default without arguments and also dispatches CLI subcommands.
+2. **`mangofetch-cli-common`**: Shared CLI command definitions/dispatch (`clap`), output themes (`brutalist`, `zen`, `auto`), progress reporter, and formatters used by both `mangofetch` and `mangofetch-cli`.
+3. **`mangofetch-core`**: The headless asynchronous download engine and unified `PlatformRegistry`.
+4. **`mangofetch-plugin-sdk`**: The plugin SDK (`ABI_VERSION = 1`) for extending the engine's capabilities.
 
 ## The mangoSuite
 
-MangoFetch has been modularized into separate repositories for maximum flexibility:
-* **[mangofetch](https://github.com/julesklord/mangofetch)** (This repo): Core engine SDK and interactive Ratatui TUI.
+MangoFetch is modularized across dedicated repositories:
+* **[mangofetch](https://github.com/julesklord/mangofetch)** (This repo): Core engine SDK (`mangofetch-core`), shared CLI layer (`mangofetch-cli-common`), plugin SDK (`mangofetch-plugin-sdk`), and interactive Ratatui TUI (`mangofetch`).
 * **[mangofetch-cli](https://github.com/julesklord/mangofetch-cli)**: Scriptable, pure CLI frontend for headless execution and server batch jobs.
 * **[mangofetch-gui](https://github.com/julesklord/mangofetch-gui)**: Hardware-accelerated desktop GUI built with `egui` & `eframe`.
 
 ## Cross-Platform Compatibility
 
-MangoFetch runs natively on multiple architectures and operating systems. 
+MangoFetch runs natively on multiple architectures and operating systems.
 
 - **Operating Systems:** Windows (10/11), macOS (Intel and Apple Silicon), GNU/Linux, and BSD.
 - **Architectures:** AMD64, ARM64, and ARMv7. It operates on desktops, MacBooks, and Raspberry Pi.
-- **Dependency Management:** The engine detects missing binaries like `yt-dlp`, `ffmpeg`, or `aria2c`. It automatically downloads the correct standalone version for your OS.
+- **Atomic Dependency Management:** The engine detects missing binaries like `yt-dlp` and `ffmpeg`, stages updates to temporary files, verifies `--version` and SHA-256 checksums (`tool_hashes.json`), and commits them atomically so active runs never hit partially overwritten executables.
 
 ___
 
@@ -84,14 +86,15 @@ Integrate `mangofetch-core` directly into Discord bots, web servers, or custom a
 Add it to `Cargo.toml`:
 ```toml
 [dependencies]
-mangofetch-core = "<version>"
+mangofetch-core = "0.8.1"
 ```
 
 **Engine Capabilities:**
-* **Simple Telemetry:** Track progress via `tokio::sync::mpsc` channels.
-* **Unified Traits:** Use the `PlatformDownloader` trait for links, torrents, and videos.
-* **Dependency Automation:** The engine manages `yt-dlp` and `ffmpeg` binaries.
-* **Recovery:** The download manager handles retries and network interruptions.
+* **Unified Platform Registry:** `PlatformRegistry::with_default_platforms()` registers all native extractors, BitTorrent/P2P handlers, and the `yt-dlp` fallback in one call.
+* **Simple Telemetry:** Track progress via `tokio::sync::mpsc` channels and the `DownloadReporter` trait.
+* **Unified Traits:** Use the `PlatformDownloader` trait for video platforms, torrents, P2P transfers, and direct links.
+* **Dependency Automation:** The engine manages and atomically updates external binaries (`yt-dlp`, `ffmpeg`).
+* **Recovery:** The download manager persists queue state to `recovery.json` and handles retries and network interruptions.
 
 ---
 
@@ -113,6 +116,8 @@ cd mangofetch
 cargo build --release
 ```
 
+The compiled binary will be at `target/release/mangofetch`.
+
 ### Running the TUI
 
 Simply run the binary without any arguments to launch the interactive TUI directly:
@@ -122,27 +127,30 @@ mangofetch
 ```
 
 > [!NOTE]
-> You can still pass traditional CLI commands to this binary (e.g., `mangofetch check`, `mangofetch info <url>`), but executing it empty launches the TUI immediately.
+> You can still pass CLI subcommands to this binary (e.g., `mangofetch check`, `mangofetch info <url>`), while running it without a subcommand launches the TUI immediately.
 
-Set `MANGOFETCH_OFFLINE=1` to run tests without downloading external tools:
+Set `MANGOFETCH_OFFLINE=1` to run the offline workspace test suite without hitting external downloads:
 
 ```bash
-export MANGOFETCH_OFFLINE=1
-cargo test -p mangofetch-core
+MANGOFETCH_OFFLINE=1 cargo test --workspace --bins --tests
 ```
 
 ---
 
 ## Technical Architecture
 
-The modular design separates the core engine from the user interfaces.
+The modular design separates the core engine, shared CLI runner, and terminal UI.
 
 ```mermaid
 graph TD
-    User([Terminal / App User]) -->|CLI / Events| Frontend(mangofetch TUI)
+    User([Terminal / App User]) -->|TUI Events / CLI| Frontend(mangofetch TUI)
+    Script([Scripts / CI]) -->|CLI Subcommands| StandaloneCLI(mangofetch-cli)
 
     subgraph MangoFetch Workspace
-        Frontend -->|Dispatch & Read MPSC| Core(mangofetch-core)
+        Frontend -->|TUI State & Events| Core(mangofetch-core)
+        Frontend -->|CLI Subcommands| Common(mangofetch-cli-common)
+        StandaloneCLI -->|Delegates CLI| Common
+        Common -->|Dispatch & MPSC| Core
 
         subgraph Core Engine
             Core --> Manager[Manager: Queue & Recovery]
@@ -152,7 +160,7 @@ graph TD
             Registry --> Ext_Generic[Generic Extractor]
         end
 
-        Frontend -.->|Dynamic Linking| SDK(mangofetch-plugin-sdk)
+        Core -.->|Dynamic Loading| SDK(mangofetch-plugin-sdk)
     end
 
     Ext_Generic -->|Wraps| YTDLP[yt-dlp Binary]
@@ -165,9 +173,10 @@ graph TD
 
 ### Core Components
 
-- **`mangofetch-core`**: Manages the download queue and platform extractors. It handles binary dependencies automatically.
-- **`mangofetch` (TUI)**: The interactive terminal frontend using `ratatui`.
-- **`mangofetch-plugin-sdk`**: A toolkit for extending features at runtime.
+- **`mangofetch-core`**: Manages the download queue, recovery state, platform extractors, and atomic dependency provisioning.
+- **`mangofetch-cli-common`**: Provides shared `clap` command definitions, dispatch logic, output formatting, themes, and terminal progress bars.
+- **`mangofetch` (`mangofetch-tui/`)**: The interactive terminal dashboard using `ratatui` (with 13 built-in tropical/visual themes) plus full CLI support.
+- **`mangofetch-plugin-sdk`**: A toolkit for extending features at runtime via shared libraries.
 
 ---
 
@@ -202,48 +211,64 @@ stateDiagram-v2
 ### Internal Features
 
 - **Progress Reporting:** Background channels provide updates without blocking the UI.
-- **Binary Provisioning:** Locates and configures `ffmpeg` and `yt-dlp`.
-- **Smart Parsing:** Prioritizes native extraction over external wrappers.
+- **Atomic Binary Provisioning:** Locates, verifies (`--version` and SHA-256), and atomically swaps `ffmpeg` and `yt-dlp`.
+- **Smart Error Classification:** Surfaces actionable authentication, cookie, and IP-block errors cleanly across extractors and `yt-dlp` fallback.
 
 ---
 
 ## Command Reference
 
-View the **[Official Wiki](docs/wiki/Home.md)** for details.
+View the **[Official Wiki](docs/wiki/Home.md)** for full details.
 
-*   **[Installation Guide](docs/wiki/Installation.md)**
-*   **[CLI Command Reference](docs/wiki/CLI-Guide.md)**
-*   **[TUI Interactive Guide](docs/wiki/TUI-Experience.md)**
-*   **[Technical Architecture](docs/wiki/Architecture.md)**
+* **[Installation Guide](docs/wiki/Installation.md)**
+* **[Quick Start Guide](docs/wiki/Quick-Start.md)**
+* **[CLI Command Reference](docs/wiki/CLI-Guide.md)**
+* **[TUI Interactive Guide](docs/wiki/TUI-Experience.md)**
+* **[Technical Architecture](docs/wiki/Architecture.md)**
 
-| Command                          | Alias | Description                                             |
-| :------------------------------- | :---- | :------------------------------------------------------ |
-| `mangofetch download <url>`      | `mango d` | Download a single link.                                 |
-| `mangofetch download-multiple`   | `mango dm`| Process links from a file.                              |
-| `mangofetch info <url>`          | `mango i` | View metadata without downloading.                      |
-| `mangofetch list`                | `mango ls`| View current queue.                                     |
-| `mangofetch clean`               | `mango c` | Clear history and cache.                                |
-| `mangofetch config`              | `mango cfg`| Modify limits and paths.                                |
-| `mangofetch check`               | `mango ch`| Verify external tool status.                            |
-| `mangofetch update`              | `mango up`| Update external binaries.                               |
-| `mangofetch logs`                | `mango log`| View debug logs.                                        |
-| `mangofetch about`               | `mango a` | Show version and license.                               |
+**Global Flags:** `-v, --verbose`, `--theme <brutalist|zen|auto>` (default: `auto`), `--ascii-only`, `-h, --help`, `-V, --version`.
+
+| Command | Key Options / Notes | Description |
+| :--- | :--- | :--- |
+| `mangofetch` | *(no subcommand)* | Launch the interactive TUI. |
+| `mangofetch download <url>` | `-o`, `-q`, `-a/--audio-only`, `-y/--yes`, `--video-format`, `--audio-format`, `--audio-quality` | Download media from a URL, magnet link, or `p2p:` code. |
+| `mangofetch download-multiple <file>` | `-o`, `-y/--yes`, `--video-format`, `--audio-format`, `--audio-quality` | Batch process links from a text file. |
+| `mangofetch info <url>` | `<url>` | View metadata without downloading. |
+| `mangofetch send <file>` | `<file>` | Share a local file via P2P (`p2p:` share code). |
+| `mangofetch list` | `--active`, `--queued`, `--completed`, `--failed` | View current queue and recovery items. |
+| `mangofetch clean` | `--finished`, `--failed`, `--logs` | Clear queue history or old log files (>7d / >100MB). |
+| `mangofetch config` | `get <key>`, `set <key> <val>`, `list` | Inspect or modify settings. |
+| `mangofetch check` | — | Verify `yt-dlp` and `FFmpeg` availability. |
+| `mangofetch update` | — | Update managed external binaries. |
+| `mangofetch logs` | `--tail <lines>` (default `20`) | View recent application logs. |
+| `mangofetch about` | `version`, `roadmap`, `changelog`, `terms` | Show version, roadmap, changelog, and license info. |
+
+*(Short `mango` subcommand aliases are planned — see [ROADMAP.md](ROADMAP.md).)*
+
+## Environment Variables
+
+| Variable | Purpose |
+| :--- | :--- |
+| `MANGOFETCH_DATA_DIR` | Override the application data directory (config, `recovery.json`, logs, managed `bin/`). |
+| `MANGOFETCH_OFFLINE` | Set `1` or `true` to disable automatic network binary downloads/freshness checks. |
+| `MANGOFETCH_RELAY` | Override the default P2P relay address (`relay.tonho.wtf:9009`). |
+| `TWITCH_CLIENT_ID` | Optional Twitch GQL client ID for native Twitch metadata lookup (otherwise falls back to `yt-dlp`). |
 
 ---
 
 ## Acknowledgments
 
 - **[OmniGet](https://github.com/tonhowtf/omniget)** — Inspired the original engine logic.
-- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** — Handles core extraction.
+- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** — Handles broad extractor fallback.
 
 ## Contributing
 
-Submit pull requests for features or fixes. Open an issue first for major changes. See `CONTRIBUTING.md` for details.
+Submit pull requests for features or fixes. Open an issue first for major changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 ## License
 
 <p align="center">
-  Built by <a href="https://github.com/julesklord">Jules</a>, 
-  <a href="https://github.com/tonhowtf">tonhowtf</a> (omniget) and Agy.<br>
-  Released under the GPL-3.0 License.
+  Built by <a href="https://github.com/julesklord">Jules</a>,
+  <a href="https://github.com/tonhowtf">tonhowtf</a> (omniget) and collaborators.<br>
+  Released under the GPL-3.0-or-later License.
 </p>

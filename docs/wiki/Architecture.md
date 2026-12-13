@@ -1,80 +1,67 @@
 # 🏗️ Technical Architecture
 
-MangoFetch is engineered as a modern, modular download ecosystem written in **Rust**. It utilizes a multi-crate workspace to decouple core downloading logic from the terminal and graphical interfaces.
+MangoFetch is built as a modular download ecosystem in **Rust**. It separates core downloading, shared CLI orchestration, terminal UI, and runtime plugins across dedicated workspace crates and sibling frontends.
 
-## 📦 Project Structure
+## 📦 Workspace & Suite Structure
 
-The codebase is organized into four core crates:
+Inside the `mangofetch` repository, there are four workspace crates:
 
-1. **`mangofetch-core`**: The central download engine.
-   - UI-agnostic and fully asynchronous (built on `tokio`).
-   - Contains the **Download Queue Manager** (`queue.rs`) which schedules active downloads, manages execution concurrency slots, and saves recovery states to `recovery.json` for crash safety.
-   - Implements native high-performance engines:
-     - **Direct Downloader**: Multi-segment parallel HTTP downloader with zero-copy buffer pools.
-     - **HLS Downloader**: Custom M3U8 parser supporting AES-128 segment decryption (using `aes` and `cbc` block ciphers) and parallel chunk fetching.
-     - **BitTorrent Engine**: Integrated via `librqbit` for magnet links and torrent files.
-     - **P2P Transfer Engine**: A secure TCP node-to-node protocol utilizing multi-threaded streaming.
-   - Handles external subprocess orchestration for **FFmpeg** and **yt-dlp**.
-   - Includes the **Dependency Engine** which auto-checks, updates, and cryptographically verifies external binaries via SHA256 checksums (`tool_hashes.json`).
-   - Houses the **Plugin Manager** that dynamically loads custom plugins at runtime.
+1. **`mangofetch-core`**: The central headless download engine.
+   - Fully asynchronous on `tokio` (`reqwest`, `librqbit`, `tokio-util`).
+   - Houses `PlatformRegistry::with_default_platforms()` (behind the default `platforms` feature) and the `PlatformDownloader` trait.
+   - Manages the **Download Queue** (`queue.rs`) with active concurrency slots, active-item completion guards, and crash-safe persistence to `recovery.json`.
+   - Implements native engines:
+     - **Direct Downloader**: Multi-segment parallel HTTP downloader.
+     - **Native HLS Downloader**: M3U8 parser supporting AES-128 segment decryption (`aes` + `cbc`) and parallel chunk fetching.
+     - **BitTorrent Engine**: Embedded `librqbit` for magnet links and `.torrent` URLs.
+     - **P2P Relay Client**: Chunked TCP relay protocol (`p2p:<4-word-code>`) with `MANGOFETCH_RELAY` support.
+   - Handles **FFmpeg** and **yt-dlp** orchestration, auth/cookie/IP error classification (`translate_ytdlp_error`), and fallback error surfacing.
+   - Implements **Atomic Dependency Provisioning** (`dependencies.rs`): downloads (`yt-dlp`, `ffmpeg`, `deno`, `aria2c`) are staged to unique temporary files (`stage_executable_temp`), verified (`--version` / SHA-256 via `tool_hashes.json`), and atomically renamed (`commit_staged_binary`). Honors `MANGOFETCH_OFFLINE=1` to skip background freshness checks/downloads.
 
-2. **`mangofetch-plugin-sdk`**: The development SDK.
-   - Defines the standard Application Binary Interface (ABI) and traits for writing dynamic plugins.
-   - Exposes serialization models for plugin manifests, events, and configuration settings.
+2. **`mangofetch-cli-common`**: Shared CLI frontend library.
+   - Defines all `clap` subcommands (`Commands`), global theme builder (`brutalist`, `zen`, `auto`), command dispatch (`dispatch_command`), queue tracking (`wait_for_queue`), output cards, and `indicatif` progress reporting (`CLIReporter`).
+   - Consumed by both `mangofetch` (`mangofetch-tui`) and the standalone `mangofetch-cli` repository.
 
-3. **`mangofetch-cli`**: The command-line entrypoint.
-   - Implements CLI commands and option parsing via `clap`.
-   - Implements the interactive Terminal User Interface (TUI) powered by `ratatui` with support for custom color themes, scrolling, log streaming, and mouse interaction.
+3. **`mangofetch` (`mangofetch-tui/`)**: The default workspace binary.
+   - Launches the interactive `ratatui` TUI (13 built-in themes, mouse support, Vim command mode) when invoked with no subcommand, or delegates CLI subcommands to `mangofetch-cli-common`.
 
-4. **`mangofetch-gui`**: The desktop graphical application.
-   - Built on **`egui`** and **`eframe`** (v0.31) for a lightweight, cross-platform visual interface that communicates natively with `mangofetch-core`.
+4. **`mangofetch-plugin-sdk`**: Runtime plugin SDK (`ABI_VERSION = 1`).
+   - Exposes `MangoFetchPlugin`, `PluginHost`, `export_plugin!`, and `PluginManifest`.
+
+### Sibling Suite Repositories
+* **`mangofetch-cli`**: Standalone pure-CLI crate consuming `mangofetch-cli-common` for headless scripts and automation.
+* **`mangofetch-gui`**: Hardware-accelerated desktop application built with `egui` & `eframe`.
 
 ---
 
 ## 🔄 Download Lifecycle
 
-When a URL or file resource is queued, it goes through the following lifecycle:
-
 ```mermaid
 graph TD
-    A["Resource URL / Magnet / P2P Code"] --> B["PlatformRegistry::from_url()"]
-    B --> C{Platform Detected?}
-    C -->|Native Extractor| D["Extract Metadata (Rust native)"]
-    C -->|Generic / fallback| E["Invoke yt-dlp Metadata Extraction"]
-    C -->|P2P / Magnet| F["Connect Peer / Swarm"]
+    A["Resource URL / Magnet / P2P Code"] --> B["PlatformRegistry::with_default_platforms()"]
+    B --> C["find_platform() -> PlatformDownloader"]
+    C -->|Dedicated Extractor| D["Native / Hybrid Metadata Extraction"]
+    C -->|Generic Fallback| E["Invoke yt-dlp Metadata Extraction"]
+    C -->|P2P / Magnet| F["Connect Relay / Torrent Swarm"]
     D & E & F --> G["DownloadQueue::enqueue()"]
-    G --> H["Pending State (in recovery.json)"]
+    G --> H["Queued State (in recovery.json)"]
     H -->|Queue slot opens| I["Active State (Downloading)"]
-    I -->|HTTP / HLS / P2P / Torrent| J["Download Chunks & Decrypt (if HLS)"]
-    J --> K["Subprocess Post-Processing (FFmpeg Merge)"]
-    K --> L["Final Checksum & Verify"]
+    I -->|HTTP / HLS / P2P / Torrent| J["Fetch Chunks & Decrypt (if HLS)"]
+    J --> K["Subprocess Post-Processing (FFmpeg Mux/Extract)"]
+    K --> L["Atomic / Validated Output"]
     L --> M["Completed State"]
 ```
-
-1. **Resolution & Classification**:
-   - `Platform::from_url` determines the handling engine (e.g. native parsers, BitTorrent, P2P, or `yt-dlp` fallback).
-2. **Metadata Extraction**:
-   - The engine retrieves stream URLs, titles, and resolutions without pulling media payloads.
-3. **Task Queueing**:
-   - The task enters the `DownloadQueue` with states: `Pending`, `Downloading`, `Paused`, `Completed`, or `Failed`.
-   - The session state is serialized to `recovery.json` after every state change.
-4. **Segment Fetching & I/O**:
-   - HTTP segments are fetched concurrently and written to disk.
-   - For HLS streams, the native engine handles decryption of segments using dynamic keys.
-5. **Post-Processing**:
-   - If audio and video are separate streams (e.g. VP9 + Opus), `ffmpeg` is launched with hardware acceleration overrides (automatically detecting CUDA, VAAPI, or VideoToolbox) to mux streams without re-encoding.
-6. **Persistence & Finalization**:
-   - Completed files are placed in the output directory and session logs are finalized.
 
 ---
 
 ## ⚡ Technical Highlights
 
 ### 🖥️ Native Decrypting HLS Downloader
-Unlike basic downloaders that spawn Python wrapper processes, MangoFetch has a native HLS engine in Rust. It fetches the `.m3u8` playlist, resolves relative segment URIs, decrypts segments on-the-fly using `cbc-aes`, and merges them with minimal overhead.
+MangoFetch includes a native HLS engine in Rust that fetches `.m3u8` playlists, resolves segment URIs, decrypts AES-128 segments on the fly, and assembles streams without spawning unnecessary wrappers.
 
-### 🛡️ Secure Subprocess Sandboxing
-Subprocess invocations to external binaries like `yt-dlp` or `ffmpeg` sanitize arguments strictly, preventing shell-injection vectors. Path lengths and filenames are normalized using the `sanitize-filename` crate.
+### 🛡️ Atomic Binary Provisioning & Subprocess Safety
+- `stage_executable_temp` + `commit_staged_binary` ensure managed binary updates never overwrite a running `yt-dlp` or `ffmpeg` executable in place.
+- Subprocess invocations pass explicit `OsStr` arguments (avoiding shell interpolation) and sanitize output filenames via `sanitize-filename`.
 
-### 🔌 Extensibility via Dynamic Link Libraries (DLLs)
-The plugin engine loads compiled shared libraries (`.so`, `.dll`, `.dylib`) at runtime using `libloading`. An ABI version check ensures compatibility before any function pointers are invoked.
+### 🔌 Dynamic Plugins
+The plugin manager loads compiled shared libraries (`.so`, `.dll`, `.dylib`) via `libloading` and validates `ABI_VERSION` before initialization.

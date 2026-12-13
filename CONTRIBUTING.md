@@ -1,82 +1,79 @@
-# Contributing to MangoFetch CLI
+# Contributing to MangoFetch
 
 Thanks for taking the time to contribute.
 
 ## Prerequisites
 
-- [Rust](https://rustup.rs/) 1.70+ (stable toolchain)
+- [Rust](https://rustup.rs/) `stable` toolchain (Edition 2021, with `rustfmt` and `clippy` components — configured via `rust-toolchain.toml`)
 - [Git](https://git-scm.com/)
 
-No Node.js, pnpm, or frontend tooling is required for CLI development.
-
-## Building the CLI
+## Building and Running
 
 ```bash
-git clone https://github.com/julesklord/mangofetch-cli.git
-cd mangofetch-cli
-cargo build -p mangofetch-cli
+git clone https://github.com/julesklord/mangofetch.git
+cd mangofetch
+cargo build -p mangofetch
 ```
 
-Run the CLI directly during development:
+Run the TUI or CLI directly during development:
 
 ```bash
-cargo run -p mangofetch-cli -- --help
-cargo run -p mangofetch-cli -- check
-cargo run -p mangofetch-cli -- download https://example.com/video
+cargo run --                          # launch interactive TUI
+cargo run -- --help                   # show CLI subcommands and global flags
+cargo run -- check                    # verify external tools (yt-dlp, ffmpeg)
+cargo run -- info https://example.com/video
 ```
 
-Build a release binary:
+Build the release binary:
 
 ```bash
-cargo build -p mangofetch-cli --release
+cargo build --release
 ```
 
-The binary will be at `target/release/mangofetch-cli` (or `mangofetch-cli.exe` on Windows).
+The binary will be at `target/release/mangofetch` (or `target/release/mangofetch.exe` on Windows).
 
-## Project structure
+## Project Structure
 
 ```
-mangofetch-cli/        # CLI binary crate (clap + indicatif)
-│   └── src/
-│       ├── main.rs     # Command definitions and dispatch
-│       └── reporter.rs # CLI progress bar reporter
-mangofetch-core/       # Shared library crate
-│   └── src/
-│       ├── core/       # Download engine, dependencies, HTTP client, yt-dlp integration
-│       │   ├── manager/    # Queue, recovery, download log
-│       │   ├── traits.rs   # DownloadReporter trait
-│       │   └── ...
-│       └── models/     # Data structures (queue items, settings)
-└── mangofetch-lib/        # Platform implementations (YouTube, Instagram, etc.)
+mangofetch-core/             # Core headless download engine & extractors
+└── src/
+    ├── core/                # Queue, recovery, dependencies, paths, registry, yt-dlp
+    ├── models/              # Media, queue, and settings models
+    └── platforms/           # Native platform extractors, magnet/P2P, yt-dlp fallback
+mangofetch-cli-common/       # Shared clap commands, reporter, themes, output formatters
+mangofetch-tui/              # Interactive ratatui TUI + CLI binary (`mangofetch`)
+mangofetch-plugin-sdk/       # Shared plugin ABI & traits
+scripts/                     # Smoke test scripts (`daily_test.py`, `test_urls.json`, release script)
+docs/                        # GitHub Pages (`index.html`) and Wiki (`docs/wiki/`)
 ```
 
-## Before opening a pull request
+## Before Opening a Pull Request
 
-Run these checks locally:
+Run these checks locally from the workspace root:
 
 ```bash
-cargo fmt --all
-cargo clippy --workspace --all-targets
-cargo test --workspace
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+MANGOFETCH_OFFLINE=1 cargo test --workspace --bins --tests
 ```
 
-All three must pass cleanly before submitting.
+All three must pass cleanly with zero warnings before submitting. When testing live downloads manually, use an isolated `MANGOFETCH_DATA_DIR` and `--output` folder so user history (`recovery.json`) is not polluted.
 
-## What to work on
+## What to Work On
 
-- **Bug fixes**: If you find a bug, open an issue first, then submit a fix.
-- **New platforms**: Add a new downloader in `mangofetch-core/src/platforms/` implementing the `PlatformDownloader` trait.
-- **Core improvements**: Enhancements to the download queue, progress reporting, or dependency management in `mangofetch-core`.
-- **Documentation**: Improvements to README, inline docs, or usage examples.
+- **Core engine & extractors**: Improve reliability, error classification, or platform support in `mangofetch-core/src/platforms/` implementing `PlatformDownloader`.
+- **Shared CLI behavior**: Shared subcommands, formatters, or CLI themes go in `mangofetch-cli-common` (used by both `mangofetch` and `mangofetch-cli`).
+- **TUI UX**: Interactive terminal views, themes, and keybindings live in `mangofetch-tui/src/tui/`.
+- **Documentation**: Keep `README.md`, `ROADMAP.md`, and `docs/wiki/` aligned with code changes.
 
-## Commit style
+## Commit Style
 
 Follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `refactor:`, `docs:`, `chore:`. Keep the subject under 72 characters.
 
-## Security issues
+## Security Issues
 
 Do not file public issues for security problems. See [SECURITY.md](SECURITY.md).
 
 ## License
 
-By contributing you agree that your changes are licensed under [GPL-3.0](LICENSE).
+By contributing you agree that your changes are licensed under [GPL-3.0-or-later](LICENSE).

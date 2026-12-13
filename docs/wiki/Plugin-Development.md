@@ -1,12 +1,20 @@
 # 🔌 Plugin Development SDK
 
-MangoFetch supports dynamic extension via plugins. You can compile your own custom features and extractors into shared libraries (`.so`, `.dll`, or `.dylib`) and load them at runtime.
+MangoFetch supports dynamic extension via plugins compiled as shared libraries (`.so`, `.dll`, or `.dylib`) and loaded at runtime.
 
-The plugin system relies on the **`mangofetch-plugin-sdk`** crate, which defines the standard interfaces and connection protocols.
+The plugin system relies on **`mangofetch-plugin-sdk`** (`ABI_VERSION = 1`), which defines the traits, host callbacks, and manifest schema.
+
+Add it to your plugin crate's `Cargo.toml`:
+```toml
+[dependencies]
+mangofetch-plugin-sdk = "0.8.1"
+anyhow = "1"
+serde_json = "1"
+```
 
 ## 🏗️ The `MangoFetchPlugin` Trait
 
-Any plugin must implement the `MangoFetchPlugin` trait:
+Every plugin implements `MangoFetchPlugin`:
 
 ```rust
 use std::sync::Arc;
@@ -42,7 +50,7 @@ pub trait MangoFetchPlugin: Send + Sync {
 }
 ```
 
-To export the plugin so the core engine can discover it, use the `export_plugin!` macro:
+Export the entrypoint using `export_plugin!`:
 
 ```rust
 use mangofetch_plugin_sdk::{MangoFetchPlugin, export_plugin};
@@ -60,7 +68,7 @@ export_plugin!(MyPlugin);
 
 ## 📡 The `PluginHost` Trait
 
-When initialized, the host passes a thread-safe `PluginHost` reference to the plugin. This interface allows the plugin to interact with the host environment:
+During `initialize`, the host provides a thread-safe `PluginHost` handle:
 
 ```rust
 pub trait PluginHost: Send + Sync {
@@ -97,17 +105,16 @@ pub trait PluginHost: Send + Sync {
 
 ## 📄 The Plugin Manifest (`manifest.json`)
 
-To load correctly, a plugin must be accompanied by a `manifest.json` file in its folder, mapping metadata and capabilities.
+Place a `manifest.json` alongside your compiled plugin binary:
 
-Example structure:
 ```json
 {
   "id": "my-custom-plugin",
   "name": "My Custom Extractor",
   "version": "1.0.0",
-  "description": "Extracts video media from proprietary educational APIs.",
+  "description": "Extracts video media from custom sources.",
   "author": "Developer Name",
-  "min_mangofetch_version": "0.7.0",
+  "min_mangofetch_version": "0.8.1",
   "license": "GPL-3.0-or-later",
   "capabilities": ["custom_extractors", "custom_ui"],
   "nav": [
@@ -128,7 +135,7 @@ Example structure:
 
 ## 🛠️ Compilation and Deployment
 
-1. Set your crate configuration type to `cdylib` in `Cargo.toml`:
+1. Set your crate type to `cdylib` in `Cargo.toml`:
    ```toml
    [lib]
    crate-type = ["cdylib"]
@@ -137,5 +144,8 @@ Example structure:
    ```bash
    cargo build --release
    ```
-3. Copy the output binary (`.so` on Linux, `.dylib` on macOS, `.dll` on Windows) along with `manifest.json` to the host application plugins directory:
-   - **Linux**: `~/.config/mangofetch/plugins/` (or your OS equivalent config folder).
+3. Copy the compiled library (`.so` on Linux, `.dylib` on macOS, `.dll` on Windows) and `manifest.json` into `<app_data_dir>/plugins/`:
+   - **Linux**: `~/.local/share/mangofetch/plugins/`
+   - **macOS**: `~/Library/Application Support/mangofetch/plugins/`
+   - **Windows**: `%APPDATA%\mangofetch\plugins\`
+   - Or `<MANGOFETCH_DATA_DIR>/plugins/` when overridden.

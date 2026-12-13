@@ -564,7 +564,7 @@
         <div class="statusline">
             <div class="wrap">
                 <span class="left"
-                    >mangofetch <b>v0.5.2</b> — tropical edition</span
+                    >mangofetch <b>v0.8.1</b> — tropical edition</span
                 >
                 <span class="right"
                     >↑↓ nav · space pause · : command · q quit</span
@@ -718,13 +718,13 @@
                     </button>
                 </div>
                 <p class="swatches-note">
-                    4 de los 11 temas de fruta tropical incluidos en la TUI
+                    4 de los 13 temas incluidos en la TUI
                     real. Click para previsualizar.
                 </p>
 
                 <div class="cta-row">
                     <a href="#install" class="btn btn-primary"
-                        >cargo install mangofetch-cli</a
+                        >cargo install mangofetch</a
                     >
                     <a
                         href="https://github.com/julesklord/mangofetch"
@@ -748,10 +748,9 @@
                     plataformas vía <code>yt-dlp</code> y <code>ffmpeg</code>.
                 </p>
                 <p class="prose">
-                    Para todos los demás, mangofetch trae
-                    <strong>mangofetch-cli</strong>: una TUI construida con
-                    <code>clap</code> y <code>ratatui</code>, con soporte de
-                    mouse, configuración cómoda y 11 paletas de fruta tropical
+                    Encima vive <strong>mangofetch-cli-common</strong> como capa
+                    CLI compartida junto a la TUI en <code>ratatui</code>:
+                    soporte de mouse, configuración cómoda y 13 temas visuales
                     para no ver siempre la misma terminal gris.
                 </p>
             </section>
@@ -766,13 +765,13 @@
                     en tu código Rust.
                 </p>
                 <pre class="code-block">[dependencies]
-mangofetch-core = { git = "<span class="c1">https://github.com/julesklord/mangofetch-cli</span>" }</pre>
+mangofetch-core = "0.8.1"</pre>
             </section>
 
             <!-- FEATURES -->
             <section id="features">
                 <div class="sec-label">Key features</div>
-                <h2 class="sec-title">Lo que trae v0.5.2</h2>
+                <h2 class="sec-title">Lo que trae v0.8.1</h2>
                 <div class="grid2">
                     <div class="card">
                         <span class="tag">1000+</span>
@@ -794,7 +793,7 @@ mangofetch-core = { git = "<span class="c1">https://github.com/julesklord/mangof
                         <span class="tag">tui</span>
                         <h3>Dashboard interactivo</h3>
                         <p>
-                            11 temas de fruta tropical (Mango, Pitaya, Guayaba,
+                            13 temas integrados (Mango, Pitaya, Guayaba,
                             Passionfruit y más) y soporte completo de mouse.
                         </p>
                     </div>
@@ -865,6 +864,13 @@ mangofetch-core = { git = "<span class="c1">https://github.com/julesklord/mangof
                             </td>
                         </tr>
                         <tr>
+                            <td><code>mangofetch send &lt;file&gt;</code></td>
+                            <td class="alias">—</td>
+                            <td class="desc">
+                                Comparte un archivo vía P2P (código <code>p2p:</code>).
+                            </td>
+                        </tr>
+                        <tr>
                             <td><code>mangofetch list</code></td>
                             <td class="alias">mango ls</td>
                             <td class="desc">Muestra lo que hay en la cola.</td>
@@ -906,7 +912,8 @@ mangofetch-core = { git = "<span class="c1">https://github.com/julesklord/mangof
                     </tbody>
                 </table>
                 <p class="prose" style="margin-top: 16px; font-size: 0.85rem">
-                    Alias cortos marcados como <em>upcoming</em>. Ver el
+                    Los alias cortos <code>mango</code> están planeados como futuros
+                    accesos rápidos. Ver el
                     <a href="../ROADMAP.md" target="_blank" rel="noopener">ROADMAP</a> oficial para detalles.
                 </p>
             </section>
@@ -919,23 +926,31 @@ mangofetch-core = { git = "<span class="c1">https://github.com/julesklord/mangof
                     <li class="current">
                         <span class="name">mangofetch-core</span>
                         <p>
-                            El corazón del sistema — cola de descargas, registry
-                            de plataformas y manejo de yt-dlp/ffmpeg.
+                            El corazón del sistema — cola de descargas,
+                            <code>PlatformRegistry</code> unificado y actualizaciones
+                            atómicas de <code>yt-dlp</code>/<code>ffmpeg</code>.
                         </p>
                     </li>
                     <li>
-                        <span class="name">mangofetch-cli</span>
+                        <span class="name">mangofetch-cli-common</span>
                         <p>
-                            Frontend con <code>clap</code> y
-                            <code>ratatui</code> — rápido, se ve bien, muestra
-                            todo en tiempo real.
+                            Capa CLI compartida (subcomandos <code>clap</code>, temas,
+                            reporter y formateadores) usada por <code>mangofetch</code> y
+                            <code>mangofetch-cli</code>.
+                        </p>
+                    </li>
+                    <li>
+                        <span class="name">mangofetch (TUI)</span>
+                        <p>
+                            Frontend interactivo en <code>ratatui</code> (se abre al
+                            ejecutar sin subcomandos) más acceso completo a CLI.
                         </p>
                     </li>
                     <li>
                         <span class="name">mangofetch-plugin-sdk</span>
                         <p>
-                            Toolkit para añadir features a mangofetch mientras
-                            corre.
+                            SDK (<code>ABI_VERSION = 1</code>) para cargar plugins
+                            dinámicos en tiempo de ejecución.
                         </p>
                     </li>
                 </ul>
@@ -950,14 +965,14 @@ mangofetch-core = { git = "<span class="c1">https://github.com/julesklord/mangof
                         <h3 class="block-title">Vía Cargo (recomendado)</h3>
                         <pre
                             class="code-block"
-                        ><span class="kw">cargo</span> install mangofetch-cli</pre>
+                        ><span class="kw">cargo</span> install mangofetch</pre>
                     </div>
                     <div>
                         <h3 class="block-title">Desde el código fuente</h3>
                         <pre
                             class="code-block"
-                        ><span class="c1">git</span> clone https://github.com/julesklord/mangofetch-cli.git
-<span class="c1">cd</span> mangofetch-cli
+                        ><span class="c1">git</span> clone https://github.com/julesklord/mangofetch.git
+<span class="c1">cd</span> mangofetch
 <span class="kw">cargo</span> build --release</pre>
                     </div>
                 </div>

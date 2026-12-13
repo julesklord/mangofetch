@@ -1,59 +1,34 @@
 # 🌍 Platform Support Registry
 
-MangoFetch employs a hybrid resolution strategy: it utilizes **Native Rust Extractors** for maximum speed, CPU efficiency, and rate-limit avoidance on popular platforms, while transparently falling back to the generic **yt-dlp** engine for general website compatibility.
+MangoFetch routes URLs through `PlatformRegistry::with_default_platforms()` in `mangofetch-core`: specialized extractors run first, and unsupported or generic domains automatically fall back to **yt-dlp** (`GenericYtdlpDownloader`).
 
-## 🥇 Native High-Performance Extractors
+## 🥇 Registered Extractors (`PlatformRegistry`)
 
-These platforms bypass heavy python execution loops. MangoFetch queries API endpoints directly or parses HTML/JSON configurations using optimized Rust components:
+`register_default_platforms()` registers the following extractors in priority order:
 
-| Platform | Native Features & Scope |
+| Platform | Scope & Notes |
 | :--- | :--- |
-| **YouTube** | Videos, Shorts, Playlists, Channels, and live-stream formats. |
-| **Instagram** | High-speed Reels, Stories, grid posts, and Carousel media extraction. |
-| **TikTok** | Direct extraction of video streams, including slideshow photo-video formats. |
-| **Twitter / X** | Video and GIF extraction from standard post URLs, including VX wrappers (`vxtwitter.com`). |
-| **Reddit** | Sound-muxed video downloads from Reddit galleries and direct native hosts (`v.redd.it`). |
-| **Twitch** | Live stream segments and clip extraction. |
-| **Pinterest** | Video pins and media boards extraction. |
-| **Vimeo** | High-definition embed and direct player streams. |
-| **Bilibili** | Multi-quality video and audio stream separation support (`bilibili.com`, `b23.tv`). |
-| **Bluesky** | Embedded video player feeds and thread images. |
-| **Telegram** | Direct download links from public channel post pages (`t.me`). |
+| **YouTube** | Videos, Shorts, Playlists, and audio extraction (`--audio-only`). |
+| **Instagram** | Posts, Reels, Stories, and carousels (hybrid extractor + `yt-dlp` fallback). |
+| **Pinterest** | Video pins and media posts (`yt-dlp` fallback surfaces clear errors when native lookup fails). |
+| **TikTok** | Video and slideshow URLs via native lookup + `yt-dlp` fallback. |
+| **Twitter / X** | Video and GIF posts (`x.com`, `twitter.com`, `vxtwitter.com`, `fixvx.com`). |
+| **Twitch** | Twitch clips (`clips.twitch.tv`, `twitch.tv/*/clip/*`); uses native GQL when `TWITCH_CLIENT_ID` is set, otherwise delegates cleanly to `yt-dlp`. |
+| **Bluesky** | Embedded video posts (`bsky.app`) with `yt-dlp` fallback. |
+| **Reddit** | Hosted video posts (`reddit.com`, `v.redd.it`, `redd.it`). *Note: anonymous access often returns HTTP 403 / requires browser cookies.* |
+| **Vimeo** | Direct/embed streams (`vimeo.com`, `player.vimeo.com`). *Note: DRM-protected formats are rejected unless valid unencrypted streams exist.* |
+| **Bilibili** | Multi-quality video/audio streams (`bilibili.com`, `bilibili.tv`, `b23.tv`). |
+| **Magnet / Torrents** | Native BitTorrent downloads for `magnet:?xt=...` links and `.torrent` URLs via embedded `librqbit`. |
+| **P2P Share Codes** | Direct `p2p:<word>-<word>-<word>-<word>` transfers via relay (`MANGOFETCH_RELAY`). |
+| **Generic (`yt-dlp`)** | Fallback extractor for **Telegram** (`t.me`), direct media files (`.mp4`, etc.), and **1000+ other sites**. |
 
-### 🎓 Educational & Course Platform Extractor Support
-MangoFetch includes specialized native extraction patterns to securely query video files on popular e-learning and creator platform engines:
-*   **Hotmart**
-*   **Udemy**
-*   **Kiwify**
-*   **Gumroad**
-*   **Teachable**
-*   **Kajabi**
-*   **Skool**
-*   **Thinkific**
-*   **Wondrium / Great Courses**
-*   **Rocketseat**
+### 🎓 Recognized Domains (`Platform::from_url`)
+In addition to the extractors above, `Platform::from_url()` classifies **Telegram**, **Udemy**, **Hotmart**, **Kiwify**, **Gumroad**, **Teachable**, **Kajabi**, **Skool**, **Great Courses / Wondrium**, **Thinkific**, **Rocketseat**, **Douyin**, **Kuaishou**, **Xiaohongshu**, **Tencent Video**, **iQIYI**, **MangoTV**, and **Youku** for metadata/organization.
 
 ---
 
-## 🥈 Generic Extractor (yt-dlp)
+## 🧪 Live Platform Smoke Tests
 
-For any domain not listed above, MangoFetch automatically delegates metadata resolution to **yt-dlp**. This supports over **1000+ additional platforms**, including:
-- Facebook
-- SoundCloud
-- DailyMotion
-- Streamable
-- And hundreds of local news broadcasts and hosting portals.
+Both `mangofetch` and `mangofetch-cli` ship `scripts/test_urls.json` (containing verified sample URLs per platform) and `scripts/daily_test.py` (which rotates through 5 URLs non-interactively using `--yes`).
 
----
-
-## 🧲 Advanced Protocol Support
-
-MangoFetch supports native protocols beyond standard HTTP video URLs:
-
-### 📡 P2P Share Codes
-- **Scheme**: `p2p:<unique-code>`
-- Direct peer-to-peer file sharing between two MangoFetch instances. Automatically schedules multi-threaded secure TCP streaming with zero-copy buffer optimization.
-
-### 🔗 Magnet Links & Torrents
-- **Scheme**: `magnet:?xt=urn:btih:...` or local `.torrent` files.
-- Uses the embedded **`librqbit`** library to handle direct torrent swarm connections, file piece validation, and download assembly natively in Rust.
+When running manual tests, prefer isolating queue state with a temporary `MANGOFETCH_DATA_DIR` and `--output` directory.

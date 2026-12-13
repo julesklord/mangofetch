@@ -1,42 +1,46 @@
-# 🛠️ P2P File Sharing
+# 📡 P2P File Sharing
 
-MangoFetch isn't just for downloading from the web. It features a high-speed, direct **P2P (Peer-to-Peer)** file transfer system built on top of Rust's networking stack. This allows you to send files directly to another MangoFetch user without relying on a central server.
+MangoFetch includes a **P2P Relay** transfer mode (`p2p:<word>-<word>-<word>-<word>`) built on async Tokio TCP streams so two instances can transfer files using a short share code.
 
 ## 🚀 Sending a File
 
-To send a file to a friend, use the `send` command:
+Use the `send` subcommand:
 
 ```bash
 mangofetch send path/to/your/file.zip
 ```
 
-### What happens next?
-1.  MangoFetch generates a **Unique Code** (e.g., `tropical-mango-82`).
-2.  Your computer starts a secure listener.
-3.  Share the code with your recipient.
+### What Happens Next
+1. MangoFetch connects to the configured relay (default `relay.tonho.wtf:9009`, overridable with `MANGOFETCH_RELAY`).
+2. It generates a 4-word **share code** (prefixed with `p2p:`, e.g. `p2p:bulbasaur-ivysaur-venusaur-charmander`).
+3. Share that `p2p:...` code with your recipient while `send` remains active.
 
 ---
 
 ## 📥 Receiving a File
 
-To receive a file, the recipient simply runs the `download` command with the unique code:
+The recipient runs `download` with the full `p2p:` code:
 
 ```bash
-mangofetch download tropical-mango-82
+mangofetch download p2p:bulbasaur-ivysaur-venusaur-charmander --yes
 ```
 
-MangoFetch will automatically detect that it's a P2P transfer, connect to your machine, and stream the file securely.
+`PlatformRegistry` matches valid 4-word `p2p:` codes automatically, connects to the relay, and streams chunks directly to the output directory.
 
 ---
 
-## 🔒 Security & Privacy
+## ⚙️ Relay Configuration
 
-*   **Direct Connection**: Files are transferred directly from one computer to another. No data is stored on our servers.
-*   **Checksum Verification**: Every P2P transfer includes automatic SHA-256 checksum verification to ensure the file arrived exactly as it was sent.
-*   **Encrypted Streams**: The transfer is encrypted to prevent eavesdropping on public networks.
+By default, MangoFetch uses `relay.tonho.wtf:9009`. To point both sender and receiver at a self-hosted or local relay instance:
+
+```bash
+export MANGOFETCH_RELAY="your-relay.example.com:9009"
+mangofetch send path/to/file.zip
+```
 
 ---
 
-## ⚡ Performance
+## ⚡ Streaming Architecture
 
-The P2P engine utilizes **multi-threaded streaming** and **zero-copy buffering**, allowing you to saturate your upload speed even when transferring multi-gigabyte files.
+* Transfers stream in 64 KB chunks over `tokio::net::TcpStream`.
+* Supports cancellation tokens cleanly via the shared download queue manager.

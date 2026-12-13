@@ -356,6 +356,10 @@ pub fn format_about_roadmap(theme: &Arc<dyn CliTheme>) -> String {
 pub fn format_about_changelog(theme: &Arc<dyn CliTheme>) -> String {
     format!(
         "\n{margin}{info}Changes{reset}  {accent}Project history{reset}\n{margin}{bar}\n\
+         {margin}v0.8.1 - Shared mangofetch-cli-common, atomic binary updates & extractor fixes\n\
+         {margin}v0.8.0 - Dependency upgrades (ratatui 0.30, rand 0.10) & expanded test coverage\n\
+         {margin}v0.7.0 - Modular mangoSuite split (Core/TUI, standalone CLI, egui GUI) & SDK\n\
+         {margin}v0.6.0 - Native platform extractors, librqbit torrents & dependency verification\n\
          {margin}v0.5.3 - TUI Fix: Resolved ANSI artifacts in About tab\n\
          {margin}v0.5.2 - Maintenance: Relaxed tone & security cleanup\n\
          {margin}v0.5.1 - UX & Polish: Tropical themes & mouse support\n\
