@@ -358,7 +358,13 @@ impl PlatformDownloader for RedditDownloader {
                     "[reddit] native failed: {}, trying yt-dlp fallback",
                     native_err
                 );
-                self.fallback_ytdlp(url).await.map_err(|_| native_err)
+                self.fallback_ytdlp(url).await.map_err(|ytdlp_err| {
+                    anyhow!(
+                        "Reddit extraction failed (native: {}; yt-dlp: {})",
+                        native_err,
+                        ytdlp_err
+                    )
+                })
             }
         }
     }

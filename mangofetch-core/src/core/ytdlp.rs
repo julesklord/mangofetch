@@ -1014,8 +1014,14 @@ async fn execute_yt_dlp_info_fetch(
     );
 
     if result.status.success() {
+        if result.stdout.iter().all(|b| b.is_ascii_whitespace()) {
+            return Err(anyhow!("No downloadable media found for this URL."));
+        }
         let json: serde_json::Value = serde_json::from_slice(&result.stdout)
             .map_err(|e| anyhow!("yt-dlp returned invalid JSON: {}", e))?;
+        if !json.is_object() {
+            return Err(anyhow!("No downloadable media found for this URL."));
+        }
         tracing::debug!("[perf] get_video_info took {:?}", timer_start.elapsed());
         return Ok(InfoFetchResult::Success(json));
     }
@@ -2254,8 +2260,21 @@ fn translate_ytdlp_error(stderr: &str) -> anyhow::Error {
     if lower.contains("http error 403") || lower.contains("forbidden") {
         return anyhow!("Access denied (403). The video may be private or region-restricted.");
     }
-    if lower.contains("sign in to confirm") || lower.contains("login required") {
-        return anyhow!("Video requires login. Use browser cookies or try another URL.");
+    if lower.contains("sign in to confirm")
+        || lower.contains("login required")
+        || lower.contains("authentication is required")
+        || lower.contains("only works when logged-in")
+        || lower.contains("cookies-from-browser")
+        || lower.contains("empty media response")
+    {
+        return anyhow!(
+            "Video requires login or browser cookies. Configure cookies or try another URL."
+        );
+    }
+    if lower.contains("ip address is blocked") {
+        return anyhow!(
+            "Your IP address is blocked from accessing this content. Try a proxy or VPN."
+        );
     }
     if lower.contains("nsig extraction failed") || lower.contains("nsig") {
         return anyhow!("Video extraction failed. Update yt-dlp or try again.");
@@ -2273,7 +2292,10 @@ fn translate_ytdlp_error(stderr: &str) -> anyhow::Error {
             "Requested format is not available. The download will retry with a compatible format."
         );
     }
-    if lower.contains("video unavailable") || lower.contains("not available") {
+    if lower.contains("video unavailable")
+        || lower.contains("not available")
+        || lower.contains("no longer available")
+    {
         return anyhow!("Video unavailable or removed.");
     }
     if lower.contains("private video") {
@@ -2761,6 +2783,61 @@ mod tests {
     fn translate_error_unknown_falls_through() {
         let err = translate_ytdlp_error("ERROR: some unknown thing happened");
         assert!(err.to_string().contains("yt-dlp"));
+    }
+
+    #[test]
+    fn translate_error_auth_and_cookies_before_report_hint() {
+        let ig = translate_ytdlp_error(
+            "ERROR: [Instagram] C5-zS7iv7jU: Instagram sent an empty media response. Use --cookies-from-browser or --cookies for the authentication. Otherwise, please report this issue on https://github.com/yt-dlp/yt-dlp/issues",
+        )
+        .to_string();
+        assert!(
+            ig.contains("login") && ig.contains("cookies"),
+            "Got: {}",
+            ig
+        );
+        assert!(!ig.contains("extractor is broken"), "Got: {}", ig);
+
+        let vimeo = translate_ytdlp_error(
+            "ERROR: [vimeo] 22439234: The web client only works when logged-in.",
+        )
+        .to_string();
+        assert!(
+            vimeo.contains("login") && vimeo.contains("cookies"),
+            "Got: {}",
+            vimeo
+        );
+
+        let reddit = translate_ytdlp_error(
+            "ERROR: [Reddit] 6u9r22: Account authentication is required. Use --cookies-from-browser",
+        )
+        .to_string();
+        assert!(
+            reddit.contains("login") && reddit.contains("cookies"),
+            "Got: {}",
+            reddit
+        );
+    }
+
+    #[test]
+    fn translate_error_ip_block_clip_unavailable_and_broken_extractor() {
+        let tiktok = translate_ytdlp_error(
+            "ERROR: [TikTok] 7085711652086254853: Your IP address is blocked from accessing this post",
+        )
+        .to_string();
+        assert!(tiktok.contains("IP address is blocked"), "Got: {}", tiktok);
+
+        let twitch = translate_ytdlp_error(
+            "ERROR: [twitch:clips] AwkwardAmbitiousWafflePMSTwin: This clip is no longer available",
+        )
+        .to_string();
+        assert!(twitch.contains("unavailable"), "Got: {}", twitch);
+
+        let broken = translate_ytdlp_error(
+            "ERROR: Unable to extract video data: Cannot parse data; please report this issue",
+        )
+        .to_string();
+        assert!(broken.contains("extractor is broken"), "Got: {}", broken);
     }
 
     #[test]

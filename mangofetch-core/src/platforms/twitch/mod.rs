@@ -294,6 +294,9 @@ impl PlatformDownloader for TwitchClipsDownloader {
     }
 
     async fn get_media_info(&self, url: &str) -> anyhow::Result<MediaInfo> {
+        if std::env::var("TWITCH_CLIENT_ID").is_err() {
+            return self.fallback_ytdlp(url).await;
+        }
         match self.native_get_media_info(url).await {
             Ok(info) => Ok(info),
             Err(native_err) => {
@@ -301,7 +304,13 @@ impl PlatformDownloader for TwitchClipsDownloader {
                     "[twitch] native failed: {}, trying yt-dlp fallback",
                     native_err
                 );
-                self.fallback_ytdlp(url).await.map_err(|_| native_err)
+                self.fallback_ytdlp(url).await.map_err(|ytdlp_err| {
+                    anyhow!(
+                        "Twitch extraction failed (native: {}; yt-dlp: {})",
+                        native_err,
+                        ytdlp_err
+                    )
+                })
             }
         }
     }

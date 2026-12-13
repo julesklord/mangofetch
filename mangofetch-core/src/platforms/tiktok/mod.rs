@@ -415,7 +415,13 @@ impl PlatformDownloader for TikTokDownloader {
                 return self
                     .get_media_info_via_ytdlp(&original_url, &post_id)
                     .await
-                    .map_err(|_| first_err);
+                    .map_err(|ytdlp_err| {
+                        anyhow!(
+                            "TikTok extraction failed (native: {}; yt-dlp: {})",
+                            first_err,
+                            ytdlp_err
+                        )
+                    });
             }
         };
 

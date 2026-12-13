@@ -53,6 +53,10 @@ impl GenericYtdlpDownloader {
     }
 
     pub fn parse_video_info(json: &serde_json::Value) -> anyhow::Result<MediaInfo> {
+        if !json.is_object() {
+            return Err(anyhow!("No downloadable media found for this URL."));
+        }
+
         let title = json
             .get("title")
             .and_then(|v| v.as_str())
@@ -80,6 +84,18 @@ impl GenericYtdlpDownloader {
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
+
+        let has_formats = json
+            .get("formats")
+            .and_then(|v| v.as_array())
+            .is_some_and(|a| !a.is_empty());
+        let has_direct_url = json
+            .get("url")
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| !s.is_empty());
+        if webpage_url.is_empty() && !has_formats && !has_direct_url {
+            return Err(anyhow!("No downloadable media found for this URL."));
+        }
 
         let platform = Self::detect_platform(json);
         let media_type = Self::detect_media_type(json);
@@ -503,4 +519,37 @@ fn platform_referer(url: &str) -> Option<&'static str> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_video_info_rejects_null_and_empty_objects() {
+        assert!(GenericYtdlpDownloader::parse_video_info(&serde_json::Value::Null).is_err());
+        assert!(GenericYtdlpDownloader::parse_video_info(&serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn parse_video_info_accepts_valid_metadata() {
+        let info = GenericYtdlpDownloader::parse_video_info(&serde_json::json!({
+            "title": "Sample Video",
+            "uploader": "Blender",
+            "webpage_url": "https://example.com/watch/1",
+            "formats": [
+                {
+                    "height": 720,
+                    "width": 1280,
+                    "vcodec": "h264",
+                    "acodec": "aac"
+                }
+            ]
+        }))
+        .expect("valid metadata should parse");
+
+        assert_eq!(info.title, "Sample Video");
+        assert_eq!(info.media_type, MediaType::Video);
+        assert_eq!(info.available_qualities.len(), 1);
+    }
 }
